@@ -23,7 +23,8 @@ public class JdbcConnectionProvider implements ConnectionProvider {
 
         } catch (SQLException exception) {
             throw new DatabaseException(
-                    "Failed to get database connection"
+                    "Failed to get database connection",
+                    exception
             );
         }
     }
