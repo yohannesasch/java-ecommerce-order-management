@@ -62,4 +62,31 @@ public class DatabaseConnectionPoolIntegrationTest {
             assertTrue(first.isValid(2));
         }
     }
+
+
+    @Test
+    void shouldUseUtcSessionTimezone() throws Exception {
+        String sql = """
+            SELECT
+                @@session.time_zone,
+                NOW(6),
+                UTC_TIMESTAMP(6)
+            """;
+
+        try (Connection connection = DatabaseConnectionPool.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery(sql)) {
+
+            assertTrue(resultSet.next());
+            String sessionTimeZone = resultSet.getString(1);
+            String nowUtc = resultSet.getString(2);
+            String utcTimestamp = resultSet.getString(3);
+
+            System.out.println("Session timezone: " + sessionTimeZone);
+            System.out.println("NOW(): " + nowUtc);
+            System.out.println("UTC_TIMESTAMP(): " + utcTimestamp);
+
+            assertEquals("+00:00", sessionTimeZone);
+        }
+    }
 }
