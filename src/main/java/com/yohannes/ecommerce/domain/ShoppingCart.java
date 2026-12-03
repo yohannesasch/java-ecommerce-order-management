@@ -96,4 +96,14 @@ public class ShoppingCart {
                 "Product not found in shopping cart: " + productId
         );
     }
+
+    @Override
+    public String toString() {
+        return "ShoppingCart{" +
+                "customerId='" + customerId + '\'' +
+                ", items=" + items +
+                ", total=" + getTotal() +
+                '}';
+    }
+
 }

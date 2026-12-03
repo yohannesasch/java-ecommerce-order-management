@@ -23,7 +23,7 @@ public class CustomerConsole {
 
             displayMenu();
 
-            int choice = readInteger("Choose and option: ");
+            int choice = readInteger("Choose an option: ");
 
             try {
                 switch (choice) {

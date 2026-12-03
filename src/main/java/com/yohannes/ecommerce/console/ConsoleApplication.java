@@ -34,7 +34,7 @@ public class ConsoleApplication {
         while (running) {
 
             displayMainMenu();
-            System.out.print("Choose and option: ");
+            System.out.print("Choose an option: ");
 
             String choice = scanner.nextLine().trim();
 
