@@ -8,6 +8,7 @@ import com.yohannes.ecommerce.exception.ResourceNotFoundException;
 import com.yohannes.ecommerce.repository.CartRepository;
 import com.yohannes.ecommerce.repository.CustomerRepository;
 import com.yohannes.ecommerce.repository.ProductRepository;
+import com.yohannes.ecommerce.transaction.TransactionManager;
 import com.yohannes.ecommerce.validation.ValidationUtils;
 
 import java.math.BigDecimal;
@@ -18,69 +19,79 @@ public class CartService {
     private final CartRepository cartRepository;
     private final CustomerRepository customerRepository;
     private final ProductRepository productRepository;
+    private final TransactionManager transactionManager;
 
     public CartService(
             CartRepository cartRepository,
             CustomerRepository customerRepository,
-            ProductRepository productRepository
+            ProductRepository productRepository,
+            TransactionManager transactionManager
     ) {
         this.cartRepository = Objects.requireNonNull(cartRepository);
         this.customerRepository = Objects.requireNonNull(customerRepository);
         this.productRepository = Objects.requireNonNull(productRepository);
+        this.transactionManager = Objects.requireNonNull(transactionManager);
     }
 
     public ShoppingCart getCart(String customerId) {
-        validateCustomer(customerId);
+        return transactionManager.executeInTransaction(() -> {
+            validateCustomer(customerId);
 
-        return cartRepository.findByCustomerId(customerId)
-                .orElseGet(() -> {
-                    ShoppingCart cart = new ShoppingCart(customerId);
-                    cartRepository.save(cart);
-                    return cart;
-                });
+            return cartRepository.findByCustomerId(customerId)
+                    .orElseGet(() -> {
+                        ShoppingCart cart = new ShoppingCart(customerId);
+                        cartRepository.save(cart);
+                        return cart;
+                    });
+        });
     }
 
-    public void addProduct(String customerId, String productId, int quantity) {
+    public void addProduct(String customerId, String  productId, int quantity) {
 
-        ValidationUtils.requireNotBlank(productId, "Product ID");
-        ValidationUtils.requirePositive(quantity, "Quantity");
+        transactionManager.executeInTransaction(() -> {
 
-        Customer customer = validateCustomer(customerId);
+            ValidationUtils.requireNotBlank(productId, "Product ID");
+            ValidationUtils.requirePositive(quantity, "Quanitiy");
 
-        if (!customer.isActive()) {
-            throw new BusinessRuleException("Customer account is inactive");
-        }
+            Customer customer = validateCustomer(customerId);
 
-        Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Product not found: " + productId
-                ));
+            if (!customer.isActive()) {
+                throw new BusinessRuleException("Customer account is inactive");
+            }
 
-        if (!product.isActive()) {
-            throw new BusinessRuleException("Product is inactive");
-        }
+            Product product = productRepository.findById(productId)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Product not found: " + productId
+                    ));
 
-        ShoppingCart cart = getCart(customerId);
-        cart.addItem(product, quantity);
+            ShoppingCart cart = getCart(customerId);
+            cart.addItem(product, quantity);
 
-        cartRepository.save(cart);
+            cartRepository.save(cart);
+
+        });
     }
 
     public void removeProduct(String customerId, String productId) {
 
-        ValidationUtils.requireNotBlank(productId, "Product ID");
+        transactionManager.executeInTransaction(() -> {
 
-        ShoppingCart cart = getCart(customerId);
+            ValidationUtils.requireNotBlank(productId, "Product ID");
 
-        boolean removed = cart.removeItem(productId);
+            ShoppingCart cart = getCart(customerId);
 
-        if (!removed) {
-            throw new BusinessRuleException(
-                    "Product is not in the cart: " + productId
-            );
-        }
+            boolean removed = cart.removeItem(productId);
 
-        cartRepository.save(cart);
+            if (!removed) {
+                throw new BusinessRuleException(
+                        "Product is not in the cart: " + productId
+                );
+            }
+
+            cartRepository.save(cart);
+        });
+
+
     }
 
     public void updateProductQuantity(
@@ -88,14 +99,18 @@ public class CartService {
             String productId,
             int newQuantity
     ) {
-        ValidationUtils.requirePositive(newQuantity, "Quantity");
-        ValidationUtils.requireNotBlank(productId, "Product ID");
+        transactionManager.executeInTransaction(() -> {
 
-        ShoppingCart cart = getCart(customerId);
+            ValidationUtils.requirePositive(newQuantity, "Quantity");
+            ValidationUtils.requireNotBlank(productId, "Product ID");
 
-        cart.updateQuantity(productId, newQuantity);
+            ShoppingCart cart = getCart(customerId);
 
-        cartRepository.save(cart);
+            cart.updateQuantity(productId, newQuantity);
+
+            cartRepository.save(cart);
+
+        });
     }
 
     public BigDecimal calculateTotal(String customerId) {
@@ -103,10 +118,16 @@ public class CartService {
     }
 
     public void clearCart(String customerId) {
-        ShoppingCart cart = getCart(customerId);
-        cart.clear();
 
-        cartRepository.save(cart);
+        transactionManager.executeInTransaction(() -> {
+
+            ShoppingCart cart = getCart(customerId);
+            cart.clear();
+
+            cartRepository.save(cart);
+        });
+
+
     }
 
 

@@ -10,6 +10,7 @@ import com.yohannes.ecommerce.exception.ValidationException;
 import com.yohannes.ecommerce.repository.impl.InMemoryCartRepository;
 import com.yohannes.ecommerce.repository.impl.InMemoryCustomerRepository;
 import com.yohannes.ecommerce.repository.impl.InMemoryProductRepository;
+import com.yohannes.ecommerce.transaction.InMemoryTransactionManager;
 import com.yohannes.ecommerce.validation.ValidationUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ public class CartServiceTest {
         cartService = new CartService(
                 new InMemoryCartRepository(),
                 customerRepository,
-                productRepository
+                productRepository,
+                new InMemoryTransactionManager()
         );
 
         customerRepository.save(

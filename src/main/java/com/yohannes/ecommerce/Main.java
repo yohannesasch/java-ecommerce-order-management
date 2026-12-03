@@ -10,6 +10,7 @@ import com.yohannes.ecommerce.service.CustomerService;
 import com.yohannes.ecommerce.service.OrderService;
 import com.yohannes.ecommerce.service.ProductService;
 import com.yohannes.ecommerce.repository.impl.InMemoryCustomerRepository;
+import com.yohannes.ecommerce.transaction.InMemoryTransactionManager;
 
 import java.util.Scanner;
 
@@ -52,7 +53,8 @@ public class Main {
                 new CartService(
                         cartRepository,
                         customerRepository,
-                        productRepository
+                        productRepository,
+                        new InMemoryTransactionManager()
                 );
 
         CartConsole cartConsole =
