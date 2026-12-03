@@ -1,110 +1,138 @@
 package com.yohannes.ecommerce;
 
+import com.yohannes.ecommerce.config.DatabaseConnectionPool;
 import com.yohannes.ecommerce.console.*;
 import com.yohannes.ecommerce.reporting.ReportingService;
-import com.yohannes.ecommerce.repository.impl.InMemoryCartRepository;
-import com.yohannes.ecommerce.repository.impl.InMemoryOrderRepository;
-import com.yohannes.ecommerce.repository.impl.InMemoryProductRepository;
+import com.yohannes.ecommerce.repository.CartRepository;
+import com.yohannes.ecommerce.repository.CustomerRepository;
+import com.yohannes.ecommerce.repository.OrderRepository;
+import com.yohannes.ecommerce.repository.ProductRepository;
+import com.yohannes.ecommerce.repository.jdbc.JdbcCartRepository;
+import com.yohannes.ecommerce.repository.jdbc.JdbcCustomerRepository;
+import com.yohannes.ecommerce.repository.jdbc.JdbcOrderRepository;
+import com.yohannes.ecommerce.repository.jdbc.JdbcProductRepository;
 import com.yohannes.ecommerce.service.CartService;
 import com.yohannes.ecommerce.service.CustomerService;
 import com.yohannes.ecommerce.service.OrderService;
 import com.yohannes.ecommerce.service.ProductService;
-import com.yohannes.ecommerce.repository.impl.InMemoryCustomerRepository;
-import com.yohannes.ecommerce.transaction.InMemoryTransactionManager;
+import com.yohannes.ecommerce.transaction.ConnectionProvider;
+import com.yohannes.ecommerce.transaction.JdbcConnectionProvider;
+import com.yohannes.ecommerce.transaction.JdbcTransactionManager;
+import com.yohannes.ecommerce.transaction.TransactionManager;
 
 import java.util.Scanner;
 
 public class Main {
+
     public static void main(String[] args) {
 
-        Scanner scanner = new Scanner(System.in);
+        DatabaseConnectionPool.initialize();
 
+        try (Scanner scanner = new Scanner(System.in)) {
 
+            ConnectionProvider connectionProvider =
+                    new JdbcConnectionProvider();
 
-        InMemoryProductRepository productRepository =
-                new InMemoryProductRepository();
+            TransactionManager transactionManager =
+                    new JdbcTransactionManager(connectionProvider);
 
-        ProductService productService =
-                new ProductService(productRepository);
+            CustomerRepository customerRepository =
+                    new JdbcCustomerRepository(connectionProvider);
 
-        ProductConsole productConsole =
-                new ProductConsole(productService, scanner);
+            ProductRepository productRepository =
+                    new JdbcProductRepository(connectionProvider);
 
+            CartRepository cartRepository =
+                    new JdbcCartRepository(connectionProvider);
 
-
-
-        InMemoryCustomerRepository customerRepository =
-                new InMemoryCustomerRepository();
-
-        CustomerService customerService =
-                new CustomerService(customerRepository);
-
-        CustomerConsole customerConsole =
-                new CustomerConsole(customerService, scanner);
-
-
-
-
-
-        InMemoryCartRepository cartRepository =
-                new InMemoryCartRepository();
-
-        CartService cartService =
-                new CartService(
-                        cartRepository,
-                        customerRepository,
-                        productRepository,
-                        new InMemoryTransactionManager()
-                );
-
-        CartConsole cartConsole =
-                new CartConsole(cartService, scanner);
+            OrderRepository orderRepository =
+                    new JdbcOrderRepository(connectionProvider);
 
 
 
 
 
+            // product service
+            ProductService productService =
+                    new ProductService(productRepository);
 
-        InMemoryOrderRepository orderRepository =
-                new InMemoryOrderRepository();
-
-        OrderService orderService =
-                new OrderService(
-                        orderRepository,
-                        productRepository,
-                        customerRepository,
-                        cartRepository
-                );
-        OrderConsole orderConsole =
-                new OrderConsole(orderService, scanner);
+            ProductConsole productConsole =
+                    new ProductConsole(productService, scanner);
 
 
-        ReportingService reportingService =
-                new ReportingService(
-                        orderRepository,
-                        customerRepository,
-                        productRepository
-                );
 
-        ReportsConsole reportsConsole =
-                new ReportsConsole(reportingService, scanner);
+
+            // customer service
+            CustomerService customerService =
+                    new CustomerService(customerRepository);
+
+            CustomerConsole customerConsole =
+                    new CustomerConsole(customerService, scanner);
 
 
 
 
 
-        ConsoleApplication application =
-                new ConsoleApplication(
-                        scanner,
-                        productConsole,
-                        customerConsole,
-                        cartConsole,
-                        orderConsole,
-                        reportsConsole);
 
-        application.run();
+            //cart service
+            CartService cartService =
+                    new CartService(
+                            cartRepository,
+                            customerRepository,
+                            productRepository,
+                            transactionManager
+                    );
+
+            CartConsole cartConsole =
+                    new CartConsole(cartService, scanner);
 
 
 
+
+
+
+            //order service
+            OrderService orderService =
+                    new OrderService(
+                            orderRepository,
+                            productRepository,
+                            customerRepository,
+                            cartRepository,
+                            transactionManager
+                    );
+
+            OrderConsole orderConsole =
+                    new OrderConsole(orderService, scanner);
+
+
+
+
+
+            //reporting
+            ReportingService reportingService =
+                    new ReportingService(
+                            orderRepository,
+                            customerRepository,
+                            productRepository
+                    );
+
+            ReportsConsole reportsConsole =
+                    new ReportsConsole(reportingService, scanner);
+
+
+
+            //Main console
+            ConsoleApplication application =
+                    new ConsoleApplication(
+                            scanner,
+                            productConsole,
+                            customerConsole,
+                            cartConsole,
+                            orderConsole,
+                            reportsConsole
+                    );
+            application.run();
+
+        }
     }
 }

@@ -22,7 +22,7 @@ public class OrderConsole {
             while (runnning) {
 
                 displayMenu();
-                int choice = readInteger("Choose and option: ");
+                int choice = readInteger("Choose an option: ");
 
                 try {
                     switch (choice) {

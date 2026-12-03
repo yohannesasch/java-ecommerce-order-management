@@ -12,6 +12,7 @@ import com.yohannes.ecommerce.repository.impl.InMemoryCustomerRepository;
 import com.yohannes.ecommerce.repository.impl.InMemoryOrderRepository;
 import com.yohannes.ecommerce.repository.impl.InMemoryProductRepository;
 import com.yohannes.ecommerce.transaction.InMemoryTransactionManager;
+import com.yohannes.ecommerce.transaction.TransactionManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +26,7 @@ public class OrderServiceTest {
     private CustomerRepository customerRepository;
     private CartRepository cartRepository;
     private OrderRepository orderRepository;
+    private TransactionManager transactionManager;
 
     private CartService cartService;
     private OrderService orderService;
@@ -38,6 +40,7 @@ public class OrderServiceTest {
         customerRepository = new InMemoryCustomerRepository();
         cartRepository = new InMemoryCartRepository();
         orderRepository = new InMemoryOrderRepository();
+        transactionManager = new InMemoryTransactionManager();
 
         cartService = new CartService(
                 cartRepository,
@@ -50,7 +53,9 @@ public class OrderServiceTest {
                 orderRepository,
                 productRepository,
                 customerRepository,
-                cartRepository
+                cartRepository,
+                transactionManager
+
         );
 
         customer = new Customer(

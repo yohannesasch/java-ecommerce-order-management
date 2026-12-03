@@ -9,6 +9,7 @@ import com.yohannes.ecommerce.repository.CartRepository;
 import com.yohannes.ecommerce.repository.CustomerRepository;
 import com.yohannes.ecommerce.repository.OrderRepository;
 import com.yohannes.ecommerce.repository.ProductRepository;
+import com.yohannes.ecommerce.transaction.TransactionManager;
 import com.yohannes.ecommerce.validation.ValidationUtils;
 
 import java.util.ArrayList;
@@ -24,118 +25,105 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final CustomerRepository customerRepository;
     private final CartRepository cartRepository;
+    private final TransactionManager transactionManager;
 
     public OrderService(
             OrderRepository orderRepository,
             ProductRepository productRepository,
             CustomerRepository customerRepository,
-            CartRepository cartRepository
+            CartRepository cartRepository,
+            TransactionManager transactionManager
     ) {
         this.orderRepository = Objects.requireNonNull(orderRepository);
         this.productRepository = Objects.requireNonNull(productRepository);
         this.customerRepository = Objects.requireNonNull(customerRepository);
         this.cartRepository = Objects.requireNonNull(cartRepository);
+        this.transactionManager = Objects.requireNonNull(transactionManager);
     }
+
 
     public Order placeOrder(String customerId) {
 
-        ValidationUtils.requireNotBlank(customerId, "Customer ID");
+        return transactionManager.executeInTransaction(() -> {
 
-        // validate customer
-        Customer customer = customerRepository.findById(customerId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Customer not found: " + customerId
-                ));
+            ValidationUtils.requireNotBlank(customerId, "Customer ID");
 
-        if (!customer.isActive()) {
-            throw new BusinessRuleException("Customer account is inactive");
-        }
-
-        // retrieve cart
-        ShoppingCart cart = cartRepository.findByCustomerId(customerId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Shopping cart not found"
-                ));
-
-        if (cart.isEmpty()) {
-            throw new BusinessRuleException("Cannot place and order with an empty cart");
-        }
-
-        List<OrderItem> orderItems = new ArrayList<>();
-
-        Map<String, Product> productsToUpdate = new HashMap<>();
-
-        for (CartItem cartItem : cart.getItems()) {
-
-            Product currentProduct = productRepository
-                    .findById(cartItem.getProduct().getId())
+            Customer customer = customerRepository.findById(customerId)
                     .orElseThrow(() -> new ResourceNotFoundException(
-                            "Product not found: " + cartItem.getProduct().getId()
+                            "Customer not found: " + customerId
                     ));
 
-            if (!currentProduct.isActive()) {
+            if (!customer.isActive()) {
+                throw new BusinessRuleException("Customer account is inactive");
+            }
+
+            ShoppingCart cart = cartRepository.findByCustomerId(customerId)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Shopping cart not found"
+                    ));
+
+            if (cart.isEmpty()) {
                 throw new BusinessRuleException(
-                        "Product is inactive: " + currentProduct.getName()
+                        "Cannot place an order with an empty cart"
                 );
             }
 
-            if (currentProduct.getStockQuantity() < cartItem.getQuantity()) {
-                throw new InsufficientStockException(
-                        "Insufficient stock for product: " + currentProduct.getName()
+            List<OrderItem> orderItems = new ArrayList<>();
+            Map<String, Product> productsToUpdate = new HashMap<>();
+
+            for (CartItem cartItem : cart.getItems()) {
+
+                Product currentProduct = productRepository
+                        .findById(cartItem.getProduct().getId())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Product not found: " + cartItem.getProduct().getId()
+                        ));
+
+                if (!currentProduct.isActive()) {
+                    throw new BusinessRuleException(
+                            "Product is inactive: " + currentProduct.getName()
+                    );
+                }
+
+                if (currentProduct.getStockQuantity() < cartItem.getQuantity()) {
+                    throw new InsufficientStockException(
+                            "Insufficient stock for product: " + currentProduct.getName()
+                    );
+                }
+
+                orderItems.add(new OrderItem(
+                        currentProduct.getId(),
+                        currentProduct.getName(),
+                        currentProduct.getPrice(),
+                        cartItem.getQuantity()
+                ));
+
+                productsToUpdate.put(
+                        currentProduct.getId(),
+                        currentProduct.withStockQuantity(
+                                currentProduct.getStockQuantity() - cartItem.getQuantity()
+                        )
                 );
             }
 
-            orderItems.add(new OrderItem(
-                    currentProduct.getId(),
-                    currentProduct.getName(),
-                    currentProduct.getPrice(),
-                    cartItem.getQuantity()
-            ));
-
-            productsToUpdate.put(
-                    currentProduct.getId(),
-                    currentProduct.withStockQuantity(
-                            currentProduct.getStockQuantity() - cartItem.getQuantity()
-                    )
+            Order order = new Order(
+                    UUID.randomUUID().toString(),
+                    customerId,
+                    orderItems
             );
-        }
 
-        Order order = new Order(
-                UUID.randomUUID().toString(),
-                customerId,
-                orderItems
-        );
-
-        Map<String, Product> originalProducts = new HashMap<>();
-
-        try {
-            for (String  productId : productsToUpdate.keySet()) {
-                Product originalProduct = productRepository.findById(productId)
-                        .orElseThrow();
-
-                originalProducts.put(productId, originalProduct);
-
-                productRepository.save(productsToUpdate.get(productId));
+            for (Product product : productsToUpdate.values()) {
+                productRepository.save(product);
             }
-
             orderRepository.save(order);
 
-        } catch (RuntimeException exception) {
+            cart.clear();
+            cartRepository.save(cart);
 
-            originalProducts.values().forEach(productRepository::save);
-
-            throw new ECommerceException(
-                    "Order placement failed. Inventory changes were tolled back.",
-                    exception
-            );
-        }
-
-        cart.clear();
-
-        cartRepository.save(cart);
-
-        return order;
+            return order;
+        });
     }
+
 
     public Order findOrderById(String orderId) {
 
@@ -160,84 +148,94 @@ public class OrderService {
         return orderRepository.findByCustomerId(customerId);
     }
 
+
     public Order confirmOrder(String orderId) {
-        Order order = findOrderById(orderId);
 
-        order.confirm();
+        return transactionManager.executeInTransaction(() -> {
 
-        orderRepository.save(order);
+            Order order = findOrderById(orderId);
 
-        return order;
+            order.confirm();
+
+            orderRepository.save(order);
+
+            return order;
+        });
     }
 
     public Order shipOrder(String orderId) {
-        Order order = findOrderById(orderId);
 
-        order.ship();
+        return transactionManager.executeInTransaction(() -> {
 
-        orderRepository.save(order);
+            Order order = findOrderById(orderId);
 
-        return order;
+            order.ship();
+
+            orderRepository.save(order);
+
+            return order;
+        });
     }
 
     public Order deliverOrder(String orderId) {
-        Order order = findOrderById(orderId);
 
-        order.deliver();
+        return transactionManager.executeInTransaction(() -> {
 
-        orderRepository.save(order);
+            Order order = findOrderById(orderId);
 
-        return order;
+            order.deliver();
+
+            orderRepository.save(order);
+
+            return order;
+        });
     }
+
+
 
     public Order cancelOrder(String orderId) {
 
-        Order order = findOrderById(orderId);
+        return transactionManager.executeInTransaction(() -> {
 
-        if (order.getStatus() != OrderStatus.PLACED && order.getStatus() != OrderStatus.CONFIRMED) {
-            throw new BusinessRuleException(
-                    "Only placed or confirmed orders can be cancelled."
-            );
-        }
+            Order order = findOrderById(orderId);
 
-        Map<String, Product> originalProducts = new HashMap<>();
-        Map<String, Product> restoredProducts = new HashMap<>();
+            if (order.getStatus() != OrderStatus.PLACED
+                    && order.getStatus() != OrderStatus.CONFIRMED) {
 
-        for (OrderItem item : order.getItems()) {
-            Product product = productRepository.findById(item.getProductId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Product not found: " + item.getProductId()
-                    ));
+                throw new BusinessRuleException(
+                        "Only placed or confirmed orders can be cancelled."
+                );
+            }
 
-            originalProducts.put(product.getId(), product);
+            Map<String, Product> restoredProducts = new HashMap<>();
 
-            int restoredStock = Math.addExact(
-                    product.getStockQuantity(),
-                    item.getQuantity()
-            );
+            for (OrderItem item : order.getItems()) {
 
-            restoredProducts.put(
-                    product.getId(),
-                    product.withStockQuantity(restoredStock)
-            );
-        }
+                Product product = productRepository.findById(item.getProductId())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Product not found: " + item.getProductId()
+                        ));
 
-        try {
+                int restoredStock = Math.addExact(
+                        product.getStockQuantity(),
+                        item.getQuantity()
+                );
+
+                restoredProducts.put(
+                        product.getId(),
+                        product.withStockQuantity(restoredStock)
+                );
+            }
+
             for (Product product : restoredProducts.values()) {
                 productRepository.save(product);
             }
 
             order.cancel();
             orderRepository.save(order);
-        } catch (RuntimeException exception) {
 
-            originalProducts.values().forEach(productRepository::save);
-
-            throw new ECommerceException(
-                    "Order cancellation failed.", exception
-            );
-        }
-
-        return order;
+            return order;
+        });
     }
+
 }

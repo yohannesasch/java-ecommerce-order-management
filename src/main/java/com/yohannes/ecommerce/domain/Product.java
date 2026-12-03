@@ -119,4 +119,19 @@ public final class Product implements Identifiable<String> {
                 newActiveStatus
         );
     }
+
+
+
+    @Override
+    public String toString() {
+        return "Product{" +
+                "id='" + id + '\'' +
+                ", name='" + name + '\'' +
+                ", description='" + description + '\'' +
+                ", category=" + category +
+                ", price=" + price +
+                ", stockQuantity=" + stockQuantity +
+                ", active=" + active +
+                '}';
+    }
 }

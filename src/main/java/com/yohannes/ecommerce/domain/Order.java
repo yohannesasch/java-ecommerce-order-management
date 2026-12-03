@@ -43,6 +43,57 @@ public final class Order implements Identifiable<String> {
         this.status = OrderStatus.PLACED;
     }
 
+    private Order(
+            String id,
+            String customerId,
+            List<OrderItem> items,
+            Instant createdAt,
+            OrderStatus status
+    ) {
+        Objects.requireNonNull(id, "Order ID cannot be null");
+        Objects.requireNonNull(customerId, "Customer ID cannot be null");
+        Objects.requireNonNull(items, "Order items cannot be null");
+        Objects.requireNonNull(createdAt, "Creation time cannot be null");
+        Objects.requireNonNull(status, "Order status cannot be null");
+
+        if (id.isBlank()) {
+            throw new IllegalArgumentException("Order ID cannot be blank");
+        }
+
+        if (customerId.isBlank()) {
+            throw new IllegalArgumentException("Customer ID cannot be blank");
+        }
+
+        if (items.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Order must contain at least one item"
+            );
+        }
+
+        this.id = id;
+        this.customerId = customerId;
+        this.items = items;
+        this.createdAt = createdAt;
+        this.totalAmount = calculateTotal(items);
+        this.status = status;
+    }
+
+    public static Order restore(
+            String  id,
+            String customerId,
+            List<OrderItem> items,
+            Instant createdAt,
+            OrderStatus status
+    ) {
+        return new Order(
+                id,
+                customerId,
+                items,
+                createdAt,
+                status
+        );
+    }
+
     private BigDecimal calculateTotal(List<OrderItem> items) {
         return items.stream()
                 .map(OrderItem::getSubtotal)
@@ -114,4 +165,17 @@ public final class Order implements Identifiable<String> {
             );
         }
     }
+
+    @Override
+    public String toString() {
+        return "Order{" +
+                "id='" + id + '\'' +
+                ", customerId='" + customerId + '\'' +
+                ", items=" + items +
+                ", createdAt=" + createdAt +
+                ", totalAmount=" + totalAmount +
+                ", status=" + status +
+                '}';
+    }
+
 }
